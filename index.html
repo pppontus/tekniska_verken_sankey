@@ -89,7 +89,6 @@
       padding: 0 4px;
       font-size: 0.58rem;
     }
-    /* lite mindre dimning nu */
     .dimmed {
       opacity: 0.55;
     }
@@ -283,7 +282,7 @@
 
       const renderLevels = {};
       const renderLinks = [];
-      const visibleNodes = new Set(); // för highlight
+      const visibleNodes = new Set();
 
       function addToRender(node) {
         if (!renderLevels[node.level]) renderLevels[node.level] = [];
@@ -327,7 +326,6 @@
 
       walk(rootNode);
 
-      // layout
       const levels = Object.keys(renderLevels).map(Number).sort((a,b) => a - b);
       let totalHeight = 0;
 
@@ -360,22 +358,18 @@
       const MAX_LINK_WIDTH = 52;
       const MIN_LINK_WIDTH = 2;
 
-      // highlight-läge: starta redan vid nivå 2 (root=0, nivå1=1, nivå2=2)
       const maxVisibleLevel = Math.max(...levels);
       const highlightMode = maxVisibleLevel >= 2;
 
-      // bygg fokus-set: path uppåt + alla synliga barn till focusedNode
+      // bygg fokus-set: path uppåt + synliga barn
       const focusSet = new Set();
       if (focusedNode) {
-        // path upp
         let p = focusedNode;
         while (p) {
           focusSet.add(p);
           p = p.parent;
         }
-        // synliga barn (rekursivt) om de finns
         (function addDesc(n) {
-          // bara om noden faktiskt är synlig
           if (!visibleNodes.has(n)) return;
           focusSet.add(n);
           if (!n.collapsed) {
@@ -393,7 +387,6 @@
       });
 
       linksByParent.forEach((links, parentKey) => {
-        // räkna strokeWidth
         links.forEach(l => {
           const scale = l.child.pageviewsSum / maxLinkVal;
           l._strokeWidth = Math.max(MIN_LINK_WIDTH, scale * MAX_LINK_WIDTH);
@@ -405,7 +398,7 @@
         const p = parentNode._layout;
         if (!p) return;
 
-        const GAP = 0.5;  // <-- mindre gap
+        const GAP = 0.5;
         const totalStroke = links.reduce((acc, l) => acc + l._strokeWidth, 0);
         const totalWidth = totalStroke + GAP * (links.length - 1);
 
@@ -472,20 +465,35 @@
       if (!node._isAggregate && node.children && node.children.length) {
         const controls = document.createElement('div');
         controls.className = 'node-controls';
+
         const minusBtn = document.createElement('button');
         minusBtn.textContent = '−';
         minusBtn.title = 'Visa färre undersidor';
+
         const plusBtn = document.createElement('button');
         plusBtn.textContent = '+';
         plusBtn.title = 'Visa fler undersidor';
 
+        // MINUS
         minusBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          // om noden är stängd: öppna den först
+          if (node.collapsed) {
+            focusedNode = node;
+            collapseAllExcept(node);
+          }
           node.nodeLimit = Math.max(1, (node.nodeLimit ?? DEFAULT_CHILD_LIMIT) - 1);
           render();
         });
+
+        // PLUS
         plusBtn.addEventListener('click', (e) => {
           e.stopPropagation();
+          // om noden är stängd: öppna den först
+          if (node.collapsed) {
+            focusedNode = node;
+            collapseAllExcept(node);
+          }
           node.nodeLimit = (node.nodeLimit ?? DEFAULT_CHILD_LIMIT) + 1;
           render();
         });
@@ -498,8 +506,15 @@
       if (!node._isAggregate) {
         el.addEventListener('click', (e) => {
           e.stopPropagation();
-          focusedNode = node;
-          collapseAllExcept(node);
+          // toggle-beteende: om den är öppen -> stäng och gå upp till förälder
+          if (!node.collapsed && node !== rootNode) {
+            node.collapsed = true;
+            focusedNode = node.parent || rootNode;
+            collapseAllExcept(focusedNode);
+          } else {
+            focusedNode = node;
+            collapseAllExcept(node);
+          }
           render();
         });
       } else {
@@ -510,9 +525,12 @@
         moreBtn.addEventListener('click', (e) => {
           e.stopPropagation();
           const parent = node.parent;
+          // om föräldern var stängd: öppna
+          if (parent.collapsed) {
+            focusedNode = parent;
+            collapseAllExcept(parent);
+          }
           parent.nodeLimit = (parent.nodeLimit ?? DEFAULT_CHILD_LIMIT) + 1;
-          focusedNode = parent;
-          collapseAllExcept(parent);
           render();
         });
         el.appendChild(moreBtn);
