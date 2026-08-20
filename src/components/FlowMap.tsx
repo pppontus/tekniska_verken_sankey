@@ -3,12 +3,15 @@ import { useMemo, useState } from 'react'
 import { formatInteger } from '../format'
 import type { FlowNode, VisibleFlowItem } from '../types'
 import { groupChildren, pathToNode } from '../data/tree'
+import {
+  calculateFlowContentHeight,
+  FLOW_CARD_GAP,
+  FLOW_CARD_HEIGHT,
+  FLOW_COLUMN_GAP,
+  FLOW_COLUMN_WIDTH,
+} from './flowLayout'
 
-const CARD_HEIGHT = 78
-const CARD_GAP = 12
-const COLUMN_WIDTH = 238
-const COLUMN_GAP = 94
-const DIAGRAM_HEIGHT = 660
+const COLUMN_LABEL_HEIGHT = 44
 
 interface Column {
   parent: FlowNode | null
@@ -59,14 +62,14 @@ function visibleColumns(root: FlowNode, selected: FlowNode): Column[] {
   return columns
 }
 
-function positionColumns(columns: Column[]): PositionedItem[][] {
+function positionColumns(columns: Column[], contentHeight: number): PositionedItem[][] {
   return columns.map((column, columnIndex) => {
-    const height = column.items.length * CARD_HEIGHT + Math.max(0, column.items.length - 1) * CARD_GAP
-    const startY = Math.max(0, (DIAGRAM_HEIGHT - height) / 2)
+    const height = column.items.length * FLOW_CARD_HEIGHT + Math.max(0, column.items.length - 1) * FLOW_CARD_GAP
+    const startY = Math.max(0, (contentHeight - height) / 2)
     return column.items.map((item, index) => ({
       ...item,
-      x: columnIndex * (COLUMN_WIDTH + COLUMN_GAP),
-      y: startY + index * (CARD_HEIGHT + CARD_GAP),
+      x: columnIndex * (FLOW_COLUMN_WIDTH + FLOW_COLUMN_GAP),
+      y: startY + index * (FLOW_CARD_HEIGHT + FLOW_CARD_GAP),
     }))
   })
 }
@@ -74,8 +77,10 @@ function positionColumns(columns: Column[]): PositionedItem[][] {
 export function FlowMap({ root, selected, onSelect }: FlowMapProps) {
   const [otherItems, setOtherItems] = useState<FlowNode[]>([])
   const columns = useMemo(() => visibleColumns(root, selected), [root, selected])
-  const positioned = useMemo(() => positionColumns(columns), [columns])
-  const width = Math.max(760, columns.length * COLUMN_WIDTH + (columns.length - 1) * COLUMN_GAP)
+  const contentHeight = useMemo(() => calculateFlowContentHeight(columns.map((column) => column.items.length)), [columns])
+  const positioned = useMemo(() => positionColumns(columns, contentHeight), [columns, contentHeight])
+  const width = Math.max(760, columns.length * FLOW_COLUMN_WIDTH + (columns.length - 1) * FLOW_COLUMN_GAP)
+  const diagramHeight = contentHeight + COLUMN_LABEL_HEIGHT
   const activePath = pathToNode(root, selected.path)
   const mobileChildren = groupChildren(selected.children)
 
@@ -83,16 +88,16 @@ export function FlowMap({ root, selected, onSelect }: FlowMapProps) {
     <div className="flow-shell">
       <div className="desktop-flow" aria-label="Förenklad innehållshierarki">
         <div className="flow-scroll">
-          <div className="flow-diagram" style={{ width, height: DIAGRAM_HEIGHT + 44 }}>
+          <div className="flow-diagram" style={{ width, height: diagramHeight }}>
             <div className="flow-column-labels" aria-hidden="true">
               {columns.map((column, index) => (
-                <span key={`${column.label}-${index}`} style={{ left: index * (COLUMN_WIDTH + COLUMN_GAP) }}>
+                <span key={`${column.label}-${index}`} style={{ left: index * (FLOW_COLUMN_WIDTH + FLOW_COLUMN_GAP) }}>
                   {column.label}
                 </span>
               ))}
             </div>
 
-            <svg className="flow-links" width={width} height={DIAGRAM_HEIGHT + 44} aria-hidden="true">
+            <svg className="flow-links" width={width} height={diagramHeight} aria-hidden="true">
               {columns.slice(1).flatMap((column, columnIndex) => {
                 const currentIndex = columnIndex + 1
                 const previous = positioned[currentIndex - 1]
@@ -105,10 +110,10 @@ export function FlowMap({ root, selected, onSelect }: FlowMapProps) {
                     ? target.subtreeViews / column.parent.subtree.pageViews
                     : 0
                   const strokeWidth = Math.max(3, Math.min(36, Math.sqrt(ratio) * 38))
-                  const startX = source.x + COLUMN_WIDTH
-                  const startY = source.y + CARD_HEIGHT / 2 + 44
+                  const startX = source.x + FLOW_COLUMN_WIDTH
+                  const startY = source.y + FLOW_CARD_HEIGHT / 2 + COLUMN_LABEL_HEIGHT
                   const endX = target.x
-                  const endY = target.y + CARD_HEIGHT / 2 + 44
+                  const endY = target.y + FLOW_CARD_HEIGHT / 2 + COLUMN_LABEL_HEIGHT
                   const bend = (endX - startX) * 0.48
                   return (
                     <path
@@ -134,7 +139,7 @@ export function FlowMap({ root, selected, onSelect }: FlowMapProps) {
                     key={`${columnIndex}-${item.id}`}
                     type="button"
                     className={`flow-node${selectedItem ? ' is-selected' : ''}${item.isOther ? ' is-other' : ''}`}
-                    style={{ left: item.x, top: item.y + 44 }}
+                    style={{ left: item.x, top: item.y + COLUMN_LABEL_HEIGHT }}
                     onClick={onClick}
                     aria-pressed={selectedItem}
                     aria-label={`${item.label}: ${formatInteger(item.subtreeViews)} sidvisningar i grenen, ${formatInteger(item.ownViews)} på sidan`}
